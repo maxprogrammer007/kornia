@@ -46,6 +46,17 @@ from kornia.core.utils import (
 from kornia.image.utils import _to_bcdhw, _to_bchw
 
 
+def _number_literal(value: float, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    """Return ``torch.as_tensor(value, device=device, dtype=dtype)`` without waiting for queued kernels in eager mode.
+
+    ``torch.as_tensor(..., device=cuda)`` copies the number from the host and waits for every queued kernel.
+    TorchScript, which cannot compile :func:`~kornia.core.ops._device_literal`, keeps it. Both round the same number.
+    """
+    if torch.jit.is_scripting():
+        return torch.tensor(value, device=device, dtype=dtype)
+    return _device_literal(value, device=device, dtype=dtype)
+
+
 def _clip_unit_fresh(image: torch.Tensor) -> torch.Tensor:
     """Clamp a tensor this module just allocated into ``[0, 1]``, in place when no derivative can be asked for.
 
@@ -164,7 +175,7 @@ def adjust_saturation_raw(image: torch.Tensor, factor: Union[float, torch.Tensor
 
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -225,7 +236,7 @@ def adjust_saturation_with_gray_subtraction(image: torch.Tensor, factor: Union[f
 
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -294,7 +305,7 @@ def adjust_saturation(image: torch.Tensor, factor: Union[float, torch.Tensor]) -
         image = image.float()
 
     if isinstance(factor, float):
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     else:
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -346,7 +357,7 @@ def adjust_hue_raw(image: torch.Tensor, factor: Union[float, torch.Tensor]) -> t
     )
 
     if isinstance(factor, (int, float)):
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
 
     factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -612,7 +623,7 @@ def adjust_contrast(image: torch.Tensor, factor: Union[float, torch.Tensor], cli
 
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -672,7 +683,7 @@ def adjust_contrast_with_mean_subtraction(image: torch.Tensor, factor: Union[flo
 
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -740,7 +751,7 @@ def adjust_brightness(
     # convert factor to a torch.Tensor
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -796,7 +807,7 @@ def adjust_brightness_accumulative(
     # convert factor to a torch.Tensor
     if isinstance(factor, float):
         # TODO: figure out how to create later a torch.Tensor without importing torch
-        factor = torch.as_tensor(factor, device=image.device, dtype=image.dtype)
+        factor = _number_literal(factor, device=image.device, dtype=image.dtype)
     elif isinstance(factor, torch.Tensor):
         factor = _to_device_nonblocking(factor, image.device, image.dtype)
 
@@ -1014,7 +1025,7 @@ def solarize(
         raise TypeError(f"The factor should be either a float or torch.Tensor. Got {type(thresholds)}")
 
     if isinstance(thresholds, float):
-        thresholds = torch.as_tensor(thresholds, device=input.device, dtype=input.dtype)
+        thresholds = _number_literal(thresholds, device=input.device, dtype=input.dtype)
 
     if additions is not None:
         if not isinstance(additions, (float, torch.Tensor)):
@@ -1024,7 +1035,7 @@ def solarize(
             # Check the Python value on the host, whatever the default device: rounded to float16/bfloat16, a
             # value just past the bound passes.
             in_range = torch.tensor(-0.5 <= additions <= 0.5, device="cpu")
-            additions = torch.as_tensor(additions, device=input.device, dtype=input.dtype)
+            additions = _number_literal(additions, device=input.device, dtype=input.dtype)
         else:
             in_range = ((additions <= 0.5) & (additions >= -0.5)).all()
 
@@ -1119,7 +1130,11 @@ def posterize(input: torch.Tensor, bits: Union[int, torch.Tensor]) -> torch.Tens
 
     if isinstance(bits, int):
         in_range = torch.tensor(0 <= bits <= 8, device="cpu")
-        bits = torch.as_tensor(bits, device=input.device)
+        if torch.jit.is_scripting():
+            bits = torch.as_tensor(bits, device=input.device)
+        else:
+            # Filled on the device, as in ``_number_literal``, which takes the float parameters.
+            bits = _device_literal(bits, device=input.device, dtype=torch.int64)
     else:
         in_range = ((bits >= 0) & (bits <= 8)).all()
     _check_async(in_range, "bits must be in the closed range [0, 8].")
