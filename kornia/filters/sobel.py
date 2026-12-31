@@ -28,6 +28,7 @@ from kornia.core.check import KORNIA_CHECK_IS_TENSOR, KORNIA_CHECK_SHAPE
 from .filter import _to_floating
 from .kernels import (
     _normalize_kernel2d_2nd_order,
+    _stencil,
     get_spatial_gradient_kernel2d,
     get_spatial_gradient_kernel3d,
     normalize_kernel2d,
@@ -94,23 +95,16 @@ def spatial_gradient(input: torch.Tensor, mode: str = "sobel", order: int = 1, n
     # whose division semantics are part of the public API.
     if mode.lower() == "sobel" and order == 1 and input.is_floating_point():
         if normalized:
-            kernel = torch.tensor(
-                [
-                    [[-0.125, 0.0, 0.125], [-0.25, 0.0, 0.25], [-0.125, 0.0, 0.125]],
-                    [[-0.125, -0.25, -0.125], [0.0, 0.0, 0.0], [0.125, 0.25, 0.125]],
-                ],
-                device=input.device,
-                dtype=input.dtype,
-            )
+            rows = [
+                [-0.125, 0.0, 0.125], [-0.25, 0.0, 0.25], [-0.125, 0.0, 0.125],
+                [-0.125, -0.25, -0.125], [0.0, 0.0, 0.0], [0.125, 0.25, 0.125],
+            ]  # fmt: skip
         else:
-            kernel = torch.tensor(
-                [
-                    [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]],
-                    [[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]],
-                ],
-                device=input.device,
-                dtype=input.dtype,
-            )
+            rows = [
+                [-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0],
+                [-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0],
+            ]  # fmt: skip
+        kernel = _stencil(rows, device=input.device, dtype=input.dtype).view(2, 3, 3)
     else:
         kernel = get_spatial_gradient_kernel2d(mode, order, device=input.device, dtype=input.dtype)
         if normalized:

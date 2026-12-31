@@ -23,7 +23,7 @@ from typing import Optional, Union
 import torch
 
 from kornia.core.check import KORNIA_CHECK, KORNIA_CHECK_IS_TENSOR, KORNIA_CHECK_SHAPE
-from kornia.core.ops import _device_literal
+from kornia.core.ops import _copied_literal, _device_literal
 
 
 def _check_kernel_size(kernel_size: tuple[int, ...] | int, min_value: int = 0, allow_even: bool = False) -> None:
@@ -601,13 +601,25 @@ def get_binary_kernel2d(
     return kernel.view(window_range, 1, ky, kx)
 
 
+def _stencil(rows: list[list[float]], device: Optional[torch.device], dtype: Optional[torch.dtype]) -> torch.Tensor:
+    """Return the constant stencil ``rows`` on ``device`` without waiting for queued kernels in eager mode.
+
+    ``torch.tensor(..., device=cuda)`` copies from the host and waits for every queued kernel. TorchScript, which
+    cannot compile :func:`~kornia.core.ops._copied_literal`, and a call that leaves the device or the dtype to the
+    defaults keep it. Both round the same Python numbers.
+    """
+    if torch.jit.is_scripting() or device is None or dtype is None:
+        return torch.tensor(rows, device=device, dtype=dtype)
+    return _copied_literal(rows, device=torch.device(device), dtype=dtype)
+
+
 def get_sobel_kernel_3x3(*, device: Optional[torch.device] = None, dtype: Optional[torch.dtype] = None) -> torch.Tensor:
     """Return the 3x3 Sobel kernel of the x derivative.
 
     ``kernel = get_sobel_kernel_3x3()`` is the integer stencil ``[[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]``; its transpose
     is the y derivative.
     """
-    return torch.tensor([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], device=device, dtype=dtype)
+    return _stencil([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], device=device, dtype=dtype)
 
 
 def get_sobel_kernel_5x5_2nd_order(
@@ -618,7 +630,7 @@ def get_sobel_kernel_5x5_2nd_order(
     ``kernel = get_sobel_kernel_5x5_2nd_order()`` is the ``(5, 5)`` integer stencil of :math:`\partial_{xx}`; its
     transpose is :math:`\partial_{yy}`.
     """
-    return torch.tensor(
+    return _stencil(
         [
             [1.0, 0.0, -2.0, 0.0, 1.0],
             [4.0, 0.0, -8.0, 0.0, 4.0],
@@ -635,7 +647,7 @@ def _get_sobel_kernel_5x5_2nd_order_xy(
     *, device: Optional[torch.device] = None, dtype: Optional[torch.dtype] = None
 ) -> torch.Tensor:
     """Return a 2nd order sobel kernel of 5x5."""
-    return torch.tensor(
+    return _stencil(
         [
             [1.0, 2.0, 0.0, -2.0, -1.0],
             [2.0, 4.0, 0.0, -4.0, -2.0],
@@ -654,7 +666,7 @@ def get_diff_kernel_3x3(*, device: Optional[torch.device] = None, dtype: Optiona
     ``kernel = get_diff_kernel_3x3()`` is ``[-1, 0, 1]`` in the middle row of a ``(3, 3)`` tensor; its transpose is
     the y derivative.
     """
-    return torch.tensor([[-0.0, 0.0, 0.0], [-1.0, 0.0, 1.0], [-0.0, 0.0, 0.0]], device=device, dtype=dtype)
+    return _stencil([[-0.0, 0.0, 0.0], [-1.0, 0.0, 1.0], [-0.0, 0.0, 0.0]], device=device, dtype=dtype)
 
 
 def get_diff_kernel3d(device: Optional[torch.device] = None, dtype: Optional[torch.dtype] = None) -> torch.Tensor:
@@ -801,9 +813,9 @@ def get_diff_kernel2d_2nd_order(
     ``kernels = get_diff_kernel2d_2nd_order()`` returns the kernels of
     :math:`(\partial_{xx}, \partial_{xy}, \partial_{yy})` stacked as a ``(3, 3, 3)`` tensor.
     """
-    gxx = torch.tensor([[0.0, 0.0, 0.0], [1.0, -2.0, 1.0], [0.0, 0.0, 0.0]], device=device, dtype=dtype)
+    gxx = _stencil([[0.0, 0.0, 0.0], [1.0, -2.0, 1.0], [0.0, 0.0, 0.0]], device=device, dtype=dtype)
     gyy = gxx.transpose(0, 1)
-    gxy = torch.tensor([[1.0, 0.0, -1.0], [0.0, 0.0, 0.0], [-1.0, 0.0, 1.0]], device=device, dtype=dtype)
+    gxy = _stencil([[1.0, 0.0, -1.0], [0.0, 0.0, 0.0], [-1.0, 0.0, 1.0]], device=device, dtype=dtype)
     return torch.stack([gxx, gxy, gyy])
 
 
