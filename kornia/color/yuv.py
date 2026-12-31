@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from kornia.color.utils import _apply_linear_transformation
+from kornia.color.utils import _apply_linear_transformation, _color_literal
 from kornia.core.check import KORNIA_CHECK_SHAPE
 from kornia.core.exceptions import ShapeError
 
@@ -63,7 +63,7 @@ def rgb_to_yuv(image: torch.Tensor) -> torch.Tensor:
     KORNIA_CHECK_SHAPE(image, ["*", "3", "H", "W"])
 
     dtype = image.dtype if image.is_floating_point() else torch.float32
-    kernel = torch.tensor(
+    kernel = _color_literal(
         [
             [0.299, 0.587, 0.114],
             [-0.147, -0.289, 0.436],
@@ -206,7 +206,7 @@ def yuv_to_rgb(image: torch.Tensor) -> torch.Tensor:
     # reproduces it only to 3.3e-16 -- its LU factorization does not even return an exact 1.0 in
     # the first column -- so the constants are rounded from the exact fractions, not from it.
     dtype = image.dtype if image.is_floating_point() else torch.float32
-    kernel = torch.tensor(
+    kernel = _color_literal(
         [
             [1.0, -3.945707070707071e-05, 1.139827967171717],
             [1.0, -0.39461016414141414, -0.5805003156565657],

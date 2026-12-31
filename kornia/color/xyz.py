@@ -22,7 +22,7 @@ from typing import ClassVar
 import torch
 from torch import nn
 
-from kornia.color.utils import _apply_linear_transformation
+from kornia.color.utils import _apply_linear_transformation, _color_literal
 from kornia.core.check import KORNIA_CHECK_IS_TENSOR, KORNIA_CHECK_SHAPE
 
 
@@ -60,7 +60,7 @@ def rgb_to_xyz(image: torch.Tensor) -> torch.Tensor:
 
     # CIE RGB to XYZ Matrix (D65 White Point)
     dtype = image.dtype if image.is_floating_point() else torch.float32
-    kernel = torch.tensor(
+    kernel = _color_literal(
         [
             [0.412453, 0.357580, 0.180423],
             [0.212671, 0.715160, 0.072169],
@@ -104,7 +104,7 @@ def xyz_to_rgb(image: torch.Tensor) -> torch.Tensor:
 
     # CIE XYZ to RGB Matrix (D65 White Point)
     dtype = image.dtype if image.is_floating_point() else torch.float32
-    kernel = torch.tensor(
+    kernel = _color_literal(
         [
             [3.2404813432005266, -1.5371515162713185, -0.4985363261688878],
             [-0.9692549499965682, 1.8759900014898907, 0.0415559265582928],

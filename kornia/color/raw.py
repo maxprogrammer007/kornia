@@ -24,6 +24,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from kornia.color.utils import _color_literal
 from kornia.core.check import KORNIA_CHECK, KORNIA_CHECK_SHAPE
 
 
@@ -172,9 +173,9 @@ def raw_to_rgb(image: torch.Tensor, cfa: CFA) -> torch.Tensor:
     b_up = F.pad(b_up, [-x for x in bpad])
 
     # all unknown pixels are the average of the nearby green samples
-    kernel = torch.tensor(
-        [[[[0.0, 0.25, 0.0], [0.25, 0.0, 0.25], [0.0, 0.25, 0.0]]]], dtype=image.dtype, device=image.device
-    )
+    kernel = _color_literal(
+        [[0.0, 0.25, 0.0], [0.25, 0.0, 0.25], [0.0, 0.25, 0.0]], device=image.device, dtype=image.dtype
+    )[None, None]
 
     # This is done on all samples but result for the known green samples is then overwritten by the input
     g_up = F.conv2d(gpadded, kernel)

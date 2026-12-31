@@ -27,6 +27,7 @@ from typing import ClassVar
 import torch
 from torch import nn
 
+from kornia.color.utils import _color_literal
 from kornia.core.utils import _autocast_disabled, _clamp_range, _clamp_unit_range
 
 from .rgb import linear_rgb_to_rgb, rgb_to_linear_rgb
@@ -86,7 +87,9 @@ def _rgb_to_lab(image: torch.Tensor) -> torch.Tensor:
     xyz_im: torch.Tensor = rgb_to_xyz(lin_rgb)
 
     # Scale by the D65 reference white.
-    xyz_ref_white = torch.tensor([0.95047, 1.0, 1.08883], device=xyz_im.device, dtype=xyz_im.dtype)[..., :, None, None]
+    xyz_ref_white = _color_literal([[0.95047, 1.0, 1.08883]], device=xyz_im.device, dtype=xyz_im.dtype)[
+        0, :, None, None
+    ]
     xyz_normalized = torch.div(xyz_im, xyz_ref_white)
 
     threshold = 0.008856
@@ -169,7 +172,7 @@ def _lab_to_rgb(image: torch.Tensor, clip: bool) -> torch.Tensor:
     xyz = torch.where(fxyz > 0.2068966, power, scale)
 
     # For D65 white point
-    xyz_ref_white = torch.tensor([0.95047, 1.0, 1.08883], device=xyz.device, dtype=xyz.dtype)[..., :, None, None]
+    xyz_ref_white = _color_literal([[0.95047, 1.0, 1.08883]], device=xyz.device, dtype=xyz.dtype)[0, :, None, None]
     xyz_im = xyz * xyz_ref_white
 
     rgbs_im: torch.Tensor = xyz_to_rgb(xyz_im)

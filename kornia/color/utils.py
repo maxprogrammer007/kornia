@@ -17,6 +17,19 @@
 
 import torch
 
+from kornia.core.ops import _copied_literal
+
+
+def _color_literal(rows: list[list[float]], device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+    """Return the constant matrix ``rows`` on ``device`` without waiting for queued kernels in eager mode.
+
+    ``torch.tensor(..., device=cuda)`` copies from the host and waits for every queued kernel. TorchScript, which
+    cannot compile :func:`~kornia.core.ops._copied_literal`, keeps it. Both round the same Python numbers.
+    """
+    if torch.jit.is_scripting():
+        return torch.tensor(rows, device=device, dtype=dtype)
+    return _copied_literal(rows, device=device, dtype=dtype)
+
 
 def _apply_linear_transformation(image: torch.Tensor, kernel: torch.Tensor) -> torch.Tensor:
     """Apply a 3x3 linear color transformation with device-aware optimization.
